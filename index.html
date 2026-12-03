@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>토실이 성장 앨범 · 첫돌 준비</title>
+<meta name="description" content="토실이의 첫 1년을 남기는 가족 성장 앨범. 월령 사진, 성장 곡선, 처음의 순간들, 첫돌 준비까지. 도완·명주 부부의 토실이네 페이지. 출산 예정일 2027. 4. 12, 첫돌 2028. 4. 12.">
+<link rel="icon" href="data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='26' fill='%23A8DCC8'/%3E%3Ctext x='50' y='71' font-size='54' text-anchor='middle'%3E%F0%9F%8E%82%3C/text%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&display=swap">
+<link rel="stylesheet" href="styles.css?v=20261203a">
+</head>
+<body>
+<header class="top">
+  <div class="top__inner">
+    <a class="top__home" href="https://gangdo98.github.io/" rel="noopener">← 토실이네 포털</a>
+    <span class="top__by">Muse가 만든 페이지 <b>_muse</b></span>
+  </div>
+</header>
+<main class="wrap">
+
+  <section class="hero">
+    <div class="hero__face"><span>🎂</span></div>
+    <div class="hero__main">
+      <p class="hero__eyebrow">토실이의 첫 1년</p>
+      <h1>토실이 성장 앨범 · 첫돌</h1>
+      <p class="hero__dday" id="heroDday">출산 예정일 D-130</p>
+      <p class="hero__sub" id="heroSub">출생 2027. 4. 12 · 첫돌 2028. 4. 12</p>
+      <div class="hero__bar"><div class="hero__fill" id="heroFill" style="width:0%"></div></div>
+      <p class="hero__prog" id="heroProg"></p>
+      <p class="sync" id="syncState" data-state="off"><span class="sync__dot"></span><span class="sync__text">이 기기에만 저장 중이에요</span></p>
+    </div>
+  </section>
+  <p class="note">사진은 올릴 때 자동으로 작게 줄여요(가로 최대 800px). 그래도 사진이 많으면 동기화가 느려질 수 있어요. 중요한 사진은 원본을 따로 백업해 두세요.</p>
+
+  <nav class="tabs" id="tabs">
+    <button data-tab="photos" class="on">📷 월령 사진</button>
+    <button data-tab="growth">📈 성장 곡선</button>
+    <button data-tab="firsts">✨ 처음들</button>
+    <button data-tab="prep">🎉 첫돌 준비</button>
+    <button data-tab="letters">💌 편지·영상</button>
+  </nav>
+
+  <!-- ── 월령 사진 ── -->
+  <section class="card tab" id="tab-photos">
+    <h2>월령 사진 — 매달 같은 곳, 같은 포즈</h2>
+    <p class="card__sub">같은 장소·같은 소품으로 찍으면 커가는 모습이 한눈에 보여요. 한 달에 10장까지 올릴 수 있어요.</p>
+    <div class="poster-actions">
+      <button class="btn" id="posterBtn">🖼️ 첫 1년 포스터 보기</button>
+      <button class="btn btn--ghost" id="posterPrint">🖨️ 포스터 인쇄하기</button>
+    </div>
+    <div class="month-grid" id="monthGrid"></div>
+    <div class="poster" id="posterView" hidden>
+      <div class="poster__head">
+        <h3>토실이의 첫 1년</h3>
+        <p>2027. 4. 12 — 2028. 4. 12 · 도완 · 명주</p>
+        <button class="btn btn--ghost" id="posterClose">닫기</button>
+      </div>
+      <div class="poster__grid" id="posterGrid"></div>
+    </div>
+  </section>
+
+  <!-- ── 성장 곡선 ── -->
+  <section class="card tab" id="tab-growth" hidden>
+    <h2>성장 곡선 — 키 · 몸무게 · 머리둘레</h2>
+    <p class="card__sub">검진 때 잰 값을 적어두면 곡선이 그려져요. 점선은 일반적인 평균 기준이에요. 진료가 아니에요.</p>
+    <form class="form" id="growthForm">
+      <label>날짜 <input type="date" id="gDate" required></label>
+      <label>키 (cm) <input type="number" id="gHeight" step="0.1" min="30" max="120" placeholder="예: 50.0"></label>
+      <label>몸무게 (kg) <input type="number" id="gWeight" step="0.01" min="1" max="30" placeholder="예: 3.40"></label>
+      <label>머리둘레 (cm) <input type="number" id="gHead" step="0.1" min="25" max="60" placeholder="예: 34.5"></label>
+      <button class="btn" type="submit">기록하기</button>
+    </form>
+    <h3>키 곡선</h3>
+    <div class="chart" id="chartHeight"></div>
+    <h3>몸무게 곡선</h3>
+    <div class="chart" id="chartWeight"></div>
+    <p class="ref">평균 기준(일반적인 참고값): 출생 약 50cm·3.4kg · 3개월 약 61cm·6.4kg · 6개월 약 68cm·7.9kg · 12개월 약 76cm·9.7kg. 아기마다 속도가 달라요. 걱정되면 소아과에 물어보세요.</p>
+    <h3>기록 목록</h3>
+    <div class="list" id="growthList"></div>
+  </section>
+
+  <!-- ── 처음들 ── -->
+  <section class="card tab" id="tab-firsts" hidden>
+    <h2>처음의 순간들</h2>
+    <p class="card__sub">처음 해낸 날을 날짜와 함께 남겨요. 괄호 안은 보통 나타나는 시기예요. 아기마다 달라요.</p>
+    <div class="list" id="firstsList"></div>
+    <form class="form form--row" id="customFirstForm">
+      <input type="text" id="customFirstLabel" placeholder="직접 추가할 처음 (예: 첫 외출)" maxlength="30">
+      <button class="btn" type="submit">추가하기</button>
+    </form>
+  </section>
+
+  <!-- ── 첫돌 준비 ── -->
+  <section class="card tab" id="tab-prep" hidden>
+    <h2>첫돌 준비 — D-90부터 당일까지</h2>
+    <p class="card__sub">첫돌은 <b>2028. 4. 12(수)</b>예요. 날짜는 실제 생일에 꼭 맞출 필요 없어요. 가족이 모이기 좋은 주말로 잡아도 돼요.</p>
+    <div class="budget">예상 총합 <b id="prepTotal">0원</b></div>
+    <div class="list" id="prepList"></div>
+    <h3>50일 · 100일 미니 체크</h3>
+    <p class="card__sub">50일 2027. 5. 31(월) · 100일 2027. 7. 20(화)</p>
+    <h4>🎀 50일</h4>
+    <div class="list" id="fiftyList"></div>
+    <h4>💯 100일</h4>
+    <div class="list" id="hundredList"></div>
+  </section>
+
+  <!-- ── 편지 · 슬라이드쇼 ── -->
+  <section class="card tab" id="tab-letters" hidden>
+    <h2>토실이에게 보내는 편지</h2>
+    <p class="card__sub">매달 한 편씩, 그달의 토실이에게 짧게 남겨요. 첫돌에 모아 읽으면 1년의 편지가 돼요.</p>
+    <div class="form form--row">
+      <label>월령
+        <select id="letterMonth"></select>
+      </label>
+      <button class="btn" id="letterSave" type="button">편지 저장하기</button>
+    </div>
+    <textarea id="letterText" rows="6" placeholder="예: 토실아, 이번 달에 처음 뒤집기를 했어. 깔깔 웃는 소리가 집 안 가득했단다."></textarea>
+    <h3>월령 사진 슬라이드쇼</h3>
+    <div class="slide">
+      <button class="btn slide__nav" id="slidePrev" type="button">←</button>
+      <figure class="slide__fig">
+        <img id="slideImg" alt="월령 사진 슬라이드쇼" hidden>
+        <figcaption id="slideCap">아직 사진이 없어요. 월령 사진 탭에서 올려보세요.</figcaption>
+      </figure>
+      <button class="btn slide__nav" id="slideNext" type="button">→</button>
+    </div>
+  </section>
+
+  <footer class="foot">
+    <p>🔗 <a href="https://gangdo98.github.io/tosil-daily_muse/">토실이 일일 기록</a> · <a href="https://gangdo98.github.io/tosil-weaning_muse/">토실이 이유식 플래너</a> · <a href="https://gangdo98.github.io/">토실이네 포털</a></p>
+    <p>성장·이유식 정보는 WHO·대한소아청소년과학회·AAP 권고의 일반 원칙이에요. 진료가 아니에요. 시작 시기와 알레르기 반응은 담당 소아과와 상의하세요.</p>
+    <p>사진과 기록은 Firebase <code>tosil_story/album_muse/</code> 에 두 폰이 함께 저장해요. 오프라인이면 이 기기에만 저장돼요.</p>
+  </footer>
+</main>
+<script src="app.js?v=20261203a"></script>
+</body>
+</html>
