@@ -1,13 +1,10 @@
-/* 토실이 성장 앨범 · 첫돌 — Muse(_muse) · 도완 · 명주 · 토실이
+/* 토실이 성장 앨범 · 첫돌 — 엄마 · 아빠 · 토실이
    출생 2027. 4. 12 · 50일 2027. 5. 31 · 100일 2027. 7. 20 · 첫돌 2028. 4. 12
-   일일 기록·이유식 플래너와 같은 Firebase 프로젝트(tosil-family)를 써요.
-   SDK용 apiKey 값은 GitHub/Muse 도구 출력에서 가려져서 그대로 복사할 수 없었어요.
-   그래서 같은 프로젝트의 공개 databaseURL로 RTDB REST API를 직접 써요.
-   경로 tosil_story/album_muse/ 는 다른 AI가 쓰는 경로와 겹치지 않아요.
+   기존 토실이네 사이트와 같은 Firebase 프로젝트(tosil-family)의 실시간 DB를 써요.
+   경로는 가족 사이트가 함께 쓰는 열린 영역 tosil_story/home/muse_album/ 이고,
+   on('value') 로 구독해서 어느 폰·어느 브라우저에서 올린 사진도 바로 보여요.
    사진은 올릴 때 canvas로 가로 최대 800px까지 줄여요. 그래도 사진이 많으면
-   동기화가 느려질 수 있으니, 원본은 따로 백업해 두세요.
-   나중에 RTDB 규칙을 로그인 필수로 바꾸면, 그때 tosil-story/app.js의 FB_CONFIG를
-   그대로 가져와 SDK 방식으로 바꾸면 돼요. */
+   동기화가 느려질 수 있으니, 원본은 따로 백업해 두세요. */
 (() => {
   'use strict';
 
@@ -30,8 +27,22 @@
 
   /* ── 저장소 ── */
   const LS_KEY = 'tosil.album_muse.v1';
-  const FB_DB = 'https://tosil-family-default-rtdb.asia-southeast1.firebasedatabase.app';
-  const FB_ROOT = 'tosil_story/album_muse';
+  const FB_CONFIG = {
+    apiKey: 'AIzaSyCvKMCwlJ-C0hgNQU_9mdWckhWciYa49js',
+    authDomain: 'tosil-family.firebaseapp.com',
+    databaseURL: 'https://tosil-family-default-rtdb.asia-southeast1.firebasedatabase.app',
+    projectId: 'tosil-family',
+    storageBucket: 'tosil-family.firebasestorage.app',
+    messagingSenderId: '1017568368990',
+    appId: '1:1017568368990:web:f6a30f86556847b01957cf'
+  };
+  const FB_ROOT = 'tosil_story/home/muse_album';
+  const SYNC_ON = '실시간 동기화 중 · 두 폰 함께 써요';
+  const SYNC_ERR = '동기화 안 됨 · 지금은 이 기기에만 저장돼요';
+  let db = null;
+  const fbTimers = {};
+  const fbRef = (path) => db.ref(FB_ROOT + (path ? '/' + path : ''));
+  const PHOTO_SECTIONS = ['growth', 'firsts', 'prep', 'letters'];
 
   const store = {
     get(fb) { try { const v = localStorage.getItem(LS_KEY); return v == null ? fb : JSON.parse(v); } catch (e) { return fb; } },
@@ -56,55 +67,103 @@
   function saveLocal() { store.set(state); }
   function touch(section) { state[section + 'UpdatedAt'] = Date.now(); saveLocal(); }
 
-  /* ── Firebase REST 동기화 (일일 기록과 같은 방식) ── */
+  /* ── Firebase 실시간 동기화 ── */
   function paintSync(stateName, text) {
     const el = $('#syncState'); if (!el) return;
     el.dataset.state = stateName;
-    $('.sync__text', el).textContent = text;
+    const t = $('.sync__text', el); if (t) t.textContent = text;
   }
-  async function fbFetch(path, opts, timeoutMs = 12000) {
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), timeoutMs);
+
+  function initSync() {
+    if (!window.firebase || typeof window.firebase.database !== 'function') { paintSync('err', SYNC_ERR); return; }
     try {
-      const r = await fetch(`${FB_DB}/${FB_ROOT}/${path}.json`, { ...opts, signal: ctrl.signal });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
-      return await r.json();
-    } finally { clearTimeout(t); }
+      const app = firebase.apps && firebase.apps.length ? firebase.app() : firebase.initializeApp(FB_CONFIG);
+      db = firebase.database(app);
+    } catch (e) { paintSync('err', SYNC_ERR); return; }
+
+    db.ref('.info/connected').on('value', (snap) => {
+      const on = snap.val() === true;
+      paintSync(on ? 'on' : 'off', on ? SYNC_ON : '연결 대기 중 · 곧 다시 연결돼요');
+    });
+
+    /* 사진: 처음 한 번만 이 기기에만 있던 사진을 올린 뒤, DB 내용을 그대로 따라가요 */
+    fbRef('photos').once('value').then((snap) => {
+      const remote = snap.val() || {};
+      const pushes = [];
+      Object.keys(state.photos || {}).forEach((m) => {
+        (state.photos[m] || []).forEach((p) => {
+          const r = remote[m] && remote[m][p.id];
+          if (!r && p && p.data) pushes.push(fbRef('photos/' + m + '/' + p.id).set(p).catch(() => {}));
+        });
+      });
+      return Promise.all(pushes);
+    }).catch(() => {}).then(() => {
+      fbRef('photos').on('value', (snap) => {
+        const val = snap.val() || {};
+        const next = {};
+        Object.keys(val).forEach((m) => {
+          const list = Object.values(val[m] || {}).filter((p) => p && p.data && p.id);
+          if (list.length) next[m] = list.sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+        });
+        state.photos = next;
+        saveLocal();
+        renderPhotos(); renderPoster(); renderSlide();
+        if (pmOpen) renderModal();
+      }, (err) => { console.warn('[album] photos 동기화 실패', err && err.code); paintSync('err', SYNC_ERR); });
+    });
+
+    /* 성장 · 처음들 · 첫돌 준비 · 편지 */
+    const binds = {
+      growth: (v) => { state.growth = Array.isArray(v.data) ? v.data : []; },
+      firsts: (v) => { state.firsts = v.firsts || {}; state.customFirsts = v.customFirsts || []; },
+      prep: (v) => { state.prep = v.prep || {}; state.fifty = v.fifty || {}; state.hundred = v.hundred || {}; },
+      letters: (v) => { state.letters = v.data || {}; }
+    };
+    PHOTO_SECTIONS.forEach((section) => {
+      fbRef(section).on('value', (snap) => {
+        const remote = snap.val();
+        if (!remote || typeof remote !== 'object') return;
+        const rAt = Number(remote.updatedAt) || 0;
+        const lAt = Number(state[section + 'UpdatedAt']) || 0;
+        if (rAt > lAt) {
+          binds[section](remote);
+          state[section + 'UpdatedAt'] = rAt;
+          saveLocal(); renderAll();
+        } else if (lAt > rAt) {
+          pushSection(section);
+        }
+      }, (err) => { console.warn('[album] ' + section + ' 동기화 실패', err && err.code); paintSync('err', SYNC_ERR); });
+    });
   }
-  let pushTimer = null;
+
+  function pushSection(section) {
+    if (!db) return;
+    state[section + 'UpdatedAt'] = Date.now();
+    saveLocal();
+    const body = section === 'firsts'
+      ? { firsts: state.firsts, customFirsts: state.customFirsts, updatedAt: state.firstsUpdatedAt }
+      : section === 'prep'
+        ? { prep: state.prep, fifty: state.fifty, hundred: state.hundred, updatedAt: state.prepUpdatedAt }
+        : section === 'growth'
+          ? { data: state.growth, updatedAt: state.growthUpdatedAt }
+          : { data: state.letters, updatedAt: state.lettersUpdatedAt };
+    fbRef(section).set(body).catch(() => paintSync('err', SYNC_ERR));
+  }
   function schedulePush(section) {
-    clearTimeout(pushTimer);
-    pushTimer = setTimeout(() => fbPush(section), 800);
+    clearTimeout(fbTimers[section]);
+    fbTimers[section] = setTimeout(() => pushSection(section), 450);
   }
-  async function fbPush(section) {
-    try {
-      const key = section === 'firsts' ? 'firsts' : section;
-      const body = section === 'firsts'
-        ? { firsts: state.firsts, customFirsts: state.customFirsts, updatedAt: state.firstsUpdatedAt }
-        : section === 'prep'
-          ? { prep: state.prep, fifty: state.fifty, hundred: state.hundred, updatedAt: state.prepUpdatedAt }
-          : { data: state[section], updatedAt: state[section + 'UpdatedAt'] };
-      await fbFetch(key, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
-      paintSync('on', '실시간 동기화 중 · 두 폰 함께 써요');
-    } catch (e) { paintSync('err', '동기화 안 됨 · 지금은 이 기기에만 저장돼요'); }
+  function pushPhoto(m, p) {
+    if (!db) return;
+    fbRef('photos/' + m + '/' + p.id).set(p).catch(() => paintSync('err', SYNC_ERR));
   }
-  async function fbPullAll() {
-    try {
-      const remote = await fbFetch('', {});
-      if (!remote) { paintSync('on', '실시간 동기화 중 · 두 폰 함께 써요'); return; }
-      const map = { photos: 'photos', growth: 'growth', firsts: 'firsts', prep: 'prep', letters: 'letters' };
-      for (const [sec, key] of Object.entries(map)) {
-        const r = remote[key]; if (!r) continue;
-        const rAt = r.updatedAt || 0, lAt = state[sec + 'UpdatedAt'] || 0;
-        if (rAt <= lAt) continue;
-        if (sec === 'firsts') { state.firsts = r.firsts || {}; state.customFirsts = r.customFirsts || []; }
-        else if (sec === 'prep') { state.prep = r.prep || {}; state.fifty = r.fifty || {}; state.hundred = r.hundred || {}; }
-        else state[sec] = r.data || (sec === 'growth' ? [] : {});
-        state[sec + 'UpdatedAt'] = rAt;
-      }
-      saveLocal(); renderAll();
-      paintSync('on', '실시간 동기화 중 · 두 폰 함께 써요');
-    } catch (e) { paintSync('err', '동기화 안 됨 · 지금은 이 기기에만 저장돼요'); }
+  function deletePhotoRemote(m, id) {
+    if (!db) return;
+    fbRef('photos/' + m + '/' + id).remove().catch(() => paintSync('err', SYNC_ERR));
+  }
+  function deleteMonthRemote(m) {
+    if (!db) return;
+    fbRef('photos/' + m).remove().catch(() => paintSync('err', SYNC_ERR));
   }
 
   /* ── 월령 계산 ── */
@@ -197,37 +256,159 @@
       div.innerHTML = `
         <h3>${m === 0 ? '🐣 신생아' : '📷 ' + m + '개월'}</h3>
         <p class="month__when">${d.getFullYear()}. ${d.getMonth() + 1}. ${d.getDate()}쯤 · ${list.length}/10장</p>
-        ${first ? `<img class="month__thumb" src="${first.data}" alt="${m}개월 사진">`
-                 : `<div class="month__empty">🍼</div>`}
+        ${first
+          ? `<button class="month__thumbwrap" type="button" data-open-photo="${m}:0" aria-label="${m}개월 사진 크게 보기"><img class="month__thumb" src="${first.data}" alt="${m}개월 사진"></button>`
+          : `<div class="month__empty">🍼</div>`}
         <p class="month__cap">${esc(first ? (first.cap || '') : '같은 곳·같은 포즈로 찍어보세요')}</p>
+        ${list.length > 1 ? `<div class="month__count">${list.map((p, i) => `<button class="month__miniwrap" type="button" data-open-photo="${m}:${i}" aria-label="${m}개월 사진 ${i + 1} 크게 보기"><img class="month__mini" src="${p.data}" alt=""></button>`).join('')}</div>` : ''}
         <div class="month__row">
           <label class="btn btn--sm btn--ghost">사진 올리기<input type="file" accept="image/*" data-month="${m}"></label>
+          ${first ? `<button class="month__save" type="button" data-save-photo="${m}">💾 저장</button>` : ''}
           ${list.length ? `<button class="btn btn--sm btn--danger" data-del-month="${m}">지우기</button>` : ''}
         </div>`;
       grid.appendChild(div);
     }
+
     $$('input[type="file"][data-month]', grid).forEach((inp) => {
       inp.addEventListener('change', async () => {
         const file = inp.files && inp.files[0]; if (!file) return;
         const m = inp.dataset.month;
-        const list = state.photos[m] || [];
+        const list = state.photos[m] ? [...state.photos[m]] : [];
         if (list.length >= 10) { alert('한 달에 10장까지만 올릴 수 있어요.'); inp.value = ''; return; }
         try {
           const data = await compressImage(file);
-          list.push({ id: uid(), data, cap: '', date: dstr(new Date()) });
+          const photo = { id: uid(), data, cap: '', date: dstr(new Date()) };
+          list.push(photo);
           state.photos[m] = list;
-          touch('photos'); schedulePush('photos'); renderPhotos(); renderPoster(); renderSlide();
+          touch('photos');
+          saveLocal(); renderPhotos(); renderPoster(); renderSlide();
+          pushPhoto(m, photo);
+          toast('사진을 올렸어요 · 두 폰에 함께 보여요');
         } catch (e) { alert('사진을 올리지 못했어요. 다른 사진으로 다시 해보세요.'); }
         inp.value = '';
       });
     });
+
+    $$('[data-open-photo]', grid).forEach((b) => {
+      b.addEventListener('click', () => {
+        const [m, i] = b.dataset.openPhoto.split(':').map(Number);
+        openModal(m, i || 0);
+      });
+    });
+
+    $$('[data-save-photo]', grid).forEach((b) => {
+      b.addEventListener('click', () => {
+        const m = Number(b.dataset.savePhoto);
+        const list = state.photos[String(m)] || [];
+        if (list[0]) downloadPhoto(list[0], m);
+      });
+    });
+
     $$('[data-del-month]', grid).forEach((b) => {
       b.addEventListener('click', () => {
         const m = b.dataset.delMonth;
-        if (!confirm(monthLabel(Number(m)) + ' 사진을 모두 지울까요?')) return;
+        if (!confirm(monthLabel(Number(m)) + ' 사진을 모두 지울까요? 두 폰에서 함께 지워져요.')) return;
         delete state.photos[m];
-        touch('photos'); schedulePush('photos'); renderPhotos(); renderPoster(); renderSlide();
+        touch('photos');
+        saveLocal(); renderPhotos(); renderPoster(); renderSlide();
+        deleteMonthRemote(m);
+        toast('사진을 지웠어요');
       });
+    });
+  }
+
+  /* ── 사진 크게 보기 · 저장 · 설명 ── */
+  let pmOpen = false, pmMonth = 0, pmIndex = 0;
+
+  function toast(msg) {
+    let el = document.getElementById('toast');
+    if (!el) { el = document.createElement('div'); el.id = 'toast'; el.className = 'toast'; document.body.appendChild(el); }
+    el.textContent = msg;
+    el.classList.add('is-on');
+    clearTimeout(toast._t);
+    toast._t = setTimeout(() => el.classList.remove('is-on'), 2400);
+  }
+
+  function openModal(m, i) {
+    pmOpen = true; pmMonth = m; pmIndex = i || 0;
+    $('#photoModal').hidden = false;
+    document.body.style.overflow = 'hidden';
+    renderModal();
+  }
+  function closeModal() {
+    pmOpen = false;
+    $('#photoModal').hidden = true;
+    document.body.style.overflow = '';
+  }
+  function renderModal() {
+    const list = state.photos[String(pmMonth)] || [];
+    if (!list.length) { closeModal(); return; }
+    pmIndex = Math.max(0, Math.min(pmIndex, list.length - 1));
+    const p = list[pmIndex];
+    $('#pmTitle').textContent = (pmMonth === 0 ? '신생아' : pmMonth + '개월') + ` 사진 · ${pmIndex + 1}/${list.length}`;
+    $('#pmImg').src = p.data;
+    $('#pmMeta').textContent = p.date ? p.date : '';
+    $('#pmCap').value = p.cap || '';
+    const many = list.length > 1;
+    $('#pmPrev').style.visibility = many ? 'visible' : 'hidden';
+    $('#pmNext').style.visibility = many ? 'visible' : 'hidden';
+  }
+  function dataUrlToBlob(dataUrl) {
+    const parts = String(dataUrl).split(',');
+    const mime = (parts[0].match(/data:([^;]+)/) || [])[1] || 'image/jpeg';
+    const bin = atob(parts[1] || '');
+    const u8 = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+    return new Blob([u8], { type: mime });
+  }
+  function downloadPhoto(p, m) {
+    if (!p || !p.data) return;
+    const name = 'tosil-' + (m === 0 ? 'newborn' : m + 'month') + '-' + (p.date || 'photo') + '.jpg';
+    try {
+      const url = URL.createObjectURL(dataUrlToBlob(p.data));
+      const a = document.createElement('a');
+      a.href = url; a.download = name; a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      toast('기기에 저장했어요 · ' + name);
+    } catch (e) {
+      const w = window.open('');
+      if (w) {
+        w.document.write('<title>' + name + '</title><p style="font:14px sans-serif;text-align:center">사진을 길게 눌러 저장하세요</p><img src="' + p.data + '" style="max-width:100%">');
+      }
+    }
+  }
+  function bindModal() {
+    const modal = $('#photoModal');
+    $$('[data-pm-close]', modal).forEach((b) => b.addEventListener('click', closeModal));
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && pmOpen) closeModal(); });
+    $('#pmPrev').addEventListener('click', () => { pmIndex--; renderModal(); });
+    $('#pmNext').addEventListener('click', () => { pmIndex++; renderModal(); });
+    $('#pmSave').addEventListener('click', () => {
+      const p = (state.photos[String(pmMonth)] || [])[pmIndex];
+      if (p) downloadPhoto(p, pmMonth);
+    });
+    $('#pmDel').addEventListener('click', () => {
+      const list = state.photos[String(pmMonth)] || [];
+      const p = list[pmIndex];
+      if (!p) return;
+      if (!confirm('이 사진을 지울까요? 두 폰에서 함께 지워져요.')) return;
+      list.splice(pmIndex, 1);
+      if (list.length) state.photos[String(pmMonth)] = list; else delete state.photos[String(pmMonth)];
+      touch('photos');
+      saveLocal(); renderPhotos(); renderPoster(); renderSlide(); renderModal();
+      deletePhotoRemote(pmMonth, p.id);
+      toast('사진을 지웠어요');
+    });
+    $('#pmCapSave').addEventListener('click', () => {
+      const list = state.photos[String(pmMonth)] || [];
+      const p = list[pmIndex];
+      if (!p) return;
+      p.cap = $('#pmCap').value.trim();
+      touch('photos');
+      saveLocal(); renderPhotos(); renderPoster(); renderSlide();
+      pushPhoto(pmMonth, p);
+      toast('사진 설명을 저장했어요');
     });
   }
 
@@ -506,9 +687,14 @@
   function renderAll() {
     renderHero(); renderPhotos(); renderPoster(); renderGrowth(); renderFirsts(); renderPrep(); renderLetter(); renderSlide();
   }
-  bindTabs(); bindPoster(); bindGrowth(); bindFirsts(); bindLetters(); bindSlide();
+  bindTabs(); bindPoster(); bindModal(); bindGrowth(); bindFirsts(); bindLetters(); bindSlide();
   renderAll();
-  fbPullAll();
-  setInterval(() => { if (!document.hidden) fbPullAll(); }, 60000);
+  initSync();
   setInterval(() => { renderHero(); }, 60000);
+
+  /* ── 맨 위로 버튼 ── */
+  const toTop = $('#toTop');
+  const onScroll = () => toTop.classList.toggle('is-on', window.scrollY > 320);
+  window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  toTop.addEventListener('click', () => window.scrollTo({ top: 0, behavior: 'smooth' }));
 })();
