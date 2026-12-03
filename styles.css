@@ -233,3 +233,8 @@ img{max-width:100%; display:block}
 /* 탭 줄바꿈 (가로 넘침 없이) */
 .tabs{display:flex; flex-wrap:wrap; overflow:visible; gap:6px}
 .tabs button{flex:1 1 30%; min-width:0; font-size:12.5px; padding:9px 6px; text-overflow:ellipsis; overflow:hidden}
+
+/* 지우기 버튼 색 유지 · 모달이 열리면 토스트는 위쪽으로 */
+.btn--danger{background:#fff; color:#B4433A; border:1px solid #EFCFCB}
+.photo-modal:not([hidden]) ~ .toast{bottom:auto; top:calc(env(safe-area-inset-top) + 62px); transform:translate(-50%,-8px)}
+.photo-modal:not([hidden]) ~ .toast.is-on{transform:translate(-50%,0)}
